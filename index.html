@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>简易记账</title>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --brand: #16a34a;
+    --brand-dark: #15803d;
+    --income: #16a34a;
+    --expense: #dc2626;
+    --transfer: #2563eb;
+    --warn: #f59e0b;
+    --radius: 14px;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 12px 14px 84px; }
+
+  /* 顶栏 */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; max-width: 640px; margin: 0 auto;
+  }
+  header h1 { font-size: 19px; margin: 0; font-weight: 700; }
+  header .sub { font-size: 12px; color: var(--muted); }
+
+  /* 总览卡片 */
+  .overview {
+    background: linear-gradient(135deg, #16a34a, #0d9488);
+    color: #fff; border-radius: var(--radius); padding: 18px 18px 16px;
+    box-shadow: var(--shadow); margin-bottom: 14px;
+  }
+  .overview .row { display: flex; gap: 12px; }
+  .overview .cell { flex: 1; }
+  .overview .cell .label { font-size: 12px; opacity: .85; }
+  .overview .cell .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .overview .cats { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .overview .cat {
+    background: rgba(255,255,255,.14); border-radius: 10px; padding: 8px 10px;
+  }
+  .overview .cat .n { font-size: 12px; opacity: .9; }
+  .overview .cat .b { font-size: 15px; font-weight: 700; }
+
+  /* 通用卡片 */
+  .card { background: var(--card); border-radius: var(--radius); padding: 16px;
+    box-shadow: var(--shadow); margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+
+  /* 表单 */
+  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 10px; font-size: 15px; background: #fff; color: var(--ink);
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #bbf7d0; border-color: var(--brand); }
+  .field { margin-bottom: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 11px 16px; border: none; border-radius: 10px; font-size: 15px;
+    font-weight: 600; cursor: pointer; background: var(--brand); color: #fff;
+    width: 100%;
+  }
+  .btn:active { background: var(--brand-dark); }
+  .btn.ghost { background: #f3f4f6; color: var(--ink); }
+  .btn.danger { background: #fee2e2; color: var(--expense); }
+  .btn.small { width: auto; padding: 6px 12px; font-size: 13px; }
+
+  /* 类型切换 */
+  .seg { display: flex; background: #f3f4f6; border-radius: 10px; padding: 3px; margin-bottom: 14px; }
+  .seg button {
+    flex: 1; border: none; background: transparent; padding: 8px; border-radius: 8px;
+    font-size: 14px; font-weight: 600; cursor: pointer; color: var(--muted);
+  }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .seg button.on.inc { color: var(--income); }
+  .seg button.on.exp { color: var(--expense); }
+
+  /* 列表 */
+  .item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  .item:last-child { border-bottom: none; }
+  .item .l { min-width: 0; }
+  .item .l .t { font-size: 14px; }
+  .item .l .m { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .item .r { text-align: right; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .pos { color: var(--income); }
+  .neg { color: var(--expense); }
+  .neu { color: var(--transfer); }
+
+  /* 板块列表 */
+  .cat-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .cat-item:last-child { border-bottom: none; }
+  .cat-item .info { flex: 1; min-width: 0; }
+  .cat-item .info .n { font-size: 14px; font-weight: 600; }
+  .cat-item .info .m { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .cat-item .bal { text-align: right; font-weight: 700; }
+  .cat-item .ops { display: flex; gap: 6px; }
+  .cat-item .ops button { border: none; background: #f3f4f6; border-radius: 8px;
+    padding: 5px 9px; font-size: 12px; cursor: pointer; color: var(--ink); }
+
+  /* 条形图 */
+  .bar-row { margin-bottom: 12px; }
+  .bar-row .top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .bar-row .top .amt { font-weight: 700; }
+  .bar-track { background: #f3f4f6; border-radius: 6px; height: 10px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; background: var(--brand); }
+
+  /* 底部导航 */
+  nav.tabbar {
+    position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
+    border-top: 1px solid var(--line); display: flex; z-index: 10;
+    max-width: 640px; margin: 0 auto;
+  }
+  nav.tabbar button {
+    flex: 1; border: none; background: transparent; padding: 10px 0 12px;
+    font-size: 12px; cursor: pointer; color: var(--muted); display: flex;
+    flex-direction: column; align-items: center; gap: 2px;
+  }
+  nav.tabbar button .ic { font-size: 18px; line-height: 1; }
+  nav.tabbar button.on { color: var(--brand); }
+
+  /* modal */
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none;
+    align-items: center; justify-content: center; z-index: 20; padding: 20px; }
+  .mask.show { display: flex; }
+  .modal { background: #fff; border-radius: 16px; padding: 18px; width: 100%;
+    max-width: 360px; }
+
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .warn { color: var(--warn); }
+  .empty { text-align: center; color: var(--muted); padding: 24px 0; font-size: 14px; }
+  .ratio-preview { font-size: 13px; color: var(--muted); background: #f9fafb;
+    border-radius: 10px; padding: 10px 12px; }
+  .ratio-preview b { color: var(--ink); }
+  .report-text { background: #f9fafb; border-radius: 10px; padding: 12px; font-size: 13px;
+    white-space: pre-wrap; margin-top: 10px; }
+  .link-btn { border: none; background: none; color: var(--transfer); font-size: 13px;
+    cursor: pointer; padding: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>简易记账</h1>
+    <div class="sub">离线使用 · 数据存本地</div>
+  </div>
+</header>
+
+<main id="app" class="wrap"></main>
+
+<nav class="tabbar" id="tabbar"></nav>
+
+<div class="mask" id="mask"></div>
+
+<script>
+"use strict";
+
+const STORE_KEY = "jizhang_data_v1";
+const TABS = [
+  { id: "record", ic: "✏️", name: "记账" },
+  { id: "cat", ic: "🗂️", name: "板块" },
+  { id: "transfer", ic: "🔁", name: "流转" },
+  { id: "report", ic: "📊", name: "报表" },
+  { id: "data", ic: "💾", name: "数据" },
+];
+let currentTab = "record";
+let recordMode = "expense"; // expense | income
+let reportPeriod = "month"; // day | week | month
+let reportDate = today();    // 报表所选日期
+
+// ---------- 数据 ----------
+function emptyData() {
+  return { categories: [], entries: [] };
+}
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return emptyData();
+    const d = JSON.parse(raw);
+    if (!Array.isArray(d.categories)) d.categories = [];
+    if (!Array.isArray(d.entries)) d.entries = [];
+    return d;
+  } catch (e) {
+    return emptyData();
+  }
+}
+let data = loadData();
+
+function saveData() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  if (cloudEnabled()) {
+    cloudPush(data).catch(e => console.warn("云端推送失败:", e));
+  }
+}
+
+// ---------- 云端同步 (Supabase PostgREST) ----------
+const CLOUD_KEY = "jizhang_cloud_v1";
+let cloudCfg = loadCloudConfig();
+function loadCloudConfig() {
+  try { return JSON.parse(localStorage.getItem(CLOUD_KEY)) || null; }
+  catch (e) { return null; }
+}
+function saveCloudConfig(cfg) {
+  cloudCfg = cfg;
+  if (cfg) localStorage.setItem(CLOUD_KEY, JSON.stringify(cfg));
+  else localStorage.removeItem(CLOUD_KEY);
+}
+function cloudEnabled() {
+  return !!(cloudCfg && cloudCfg.url && cloudCfg.key);
+}
+function supabaseTableUrl() {
+  return (cloudCfg.url || "").replace(/\/+$/, "") + "/rest/v1/" + (cloudCfg.table || "jizhang");
+}
+async function cloudPull() {
+  if (!cloudEnabled()) return null;
+  const r = await fetch(supabaseTableUrl() + "?id=eq.main&select=data", {
+    headers: { apikey: cloudCfg.key, Authorization: "Bearer " + cloudCfg.key }
+  });
+  if (!r.ok) throw new Error("拉取失败 HTTP " + r.status);
+  const rows = await r.json();
+  if (rows && rows.length && rows[0].data) return rows[0].data;
+  return null;
+}
+async function cloudPush(d) {
+  if (!cloudEnabled()) return;
+  const r = await fetch(supabaseTableUrl(), {
+    method: "POST",
+    headers: {
+      apikey: cloudCfg.key,
+      Authorization: "Bearer " + cloudCfg.key,
+      "Content-Type": "application/json",
+      "Prefer": "resolution=merge-duplicates"
+    },
+    body: JSON.stringify({ id: "main", data: d })
+  });
+  if (!r.ok) throw new Error("推送失败 HTTP " + r.status);
+}
+function mergeData(a, b) {
+  const cm = new Map();
+  (a.categories || []).forEach(c => cm.set(c.id, c));
+  (b.categories || []).forEach(c => cm.set(c.id, c));
+  const em = new Map();
+  (a.entries || []).forEach(e => em.set(e.id, e));
+  (b.entries || []).forEach(e => em.set(e.id, e));
+  return { categories: [...cm.values()], entries: [...em.values()] };
+}
+async function initCloud() {
+  if (!cloudEnabled()) return;
+  try {
+    const remote = await cloudPull();
+    if (remote) {
+      data = mergeData(data, remote);
+      localStorage.setItem(STORE_KEY, JSON.stringify(data));
+      render();
+    }
+  } catch (e) { console.warn("云端同步失败:", e); }
+}
+function setCloudStatus(msg) {
+  const el = document.getElementById("cloud_status");
+  if (el) el.textContent = msg;
+}
+async function saveCloud() {
+  const url = document.getElementById("cl_url").value.trim();
+  const key = document.getElementById("cl_key").value.trim();
+  const table = document.getElementById("cl_table").value.trim() || "jizhang";
+  if (!url || !key) { setCloudStatus("请填写 URL 和 key"); return; }
+  saveCloudConfig({ url, key, table });
+  setCloudStatus("配置已保存，正在推送…");
+  try { await cloudPush(data); setCloudStatus("✓ 已保存配置并推送到云端"); }
+  catch (e) { setCloudStatus("配置已保存，但推送失败：" + e.message); }
+}
+async function pullCloud() {
+  if (!cloudEnabled()) { setCloudStatus("请先填写并保存配置"); return; }
+  setCloudStatus("正在从云端拉取…");
+  try {
+    const remote = await cloudPull();
+    if (remote) {
+      data = mergeData(data, remote);
+      localStorage.setItem(STORE_KEY, JSON.stringify(data));
+      render();
+      setCloudStatus("✓ 已从云端拉取并合并");
+    } else { setCloudStatus("云端暂无数据"); }
+  } catch (e) { setCloudStatus("拉取失败：" + e.message); }
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+function round(n) { return Math.round(n * 100) / 100; }
+function fmt(n) {
+  n = round(n);
+  return (n < 0 ? "-¥" : "¥") + Math.abs(n).toFixed(2);
+}
+function fmtSigned(n) {
+  n = round(n);
+  if (n > 0) return "+" + fmt(n);
+  return fmt(n);
+}
+
+// ---------- 日期工具 ----------
+function pad(n) { return String(n).padStart(2, "0"); }
+function toDateStr(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function today() { return toDateStr(new Date()); }
+function mondayOf(dateStr) {
+  const d = new Date(dateStr + "T00:00:00");
+  const diff = (d.getDay() + 6) % 7; // 周一为 0
+  d.setDate(d.getDate() - diff);
+  return toDateStr(d);
+}
+function sundayOf(dateStr) {
+  const d = new Date(mondayOf(dateStr) + "T00:00:00");
+  d.setDate(d.getDate() + 6);
+  return toDateStr(d);
+}
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return toDateStr(d);
+}
+
+// ---------- 计算 ----------
+function catById(id) { return data.categories.find(c => c.id === id); }
+
+function calcBalances() {
+  const bal = {};
+  data.categories.forEach(c => { bal[c.id] = 0; });
+  data.entries.forEach(e => {
+    if (e.type === "income") {
+      (e.allocations || []).forEach(a => {
+        if (bal[a.cid] !== undefined) bal[a.cid] = round(bal[a.cid] + a.amount);
+      });
+    } else if (e.type === "expense") {
+      if (bal[e.categoryId] !== undefined) bal[e.categoryId] = round(bal[e.categoryId] - e.amount);
+    } else if (e.type === "transfer") {
+      if (bal[e.fromId] !== undefined) bal[e.fromId] = round(bal[e.fromId] - e.amount);
+      if (bal[e.toId] !== undefined) bal[e.toId] = round(bal[e.toId] + e.amount);
+    }
+  });
+  return bal;
+}
+
+function totalBalance() {
+  const bal = calcBalances();
+  let s = 0;
+  data.categories.forEach(c => { s = round(s + (bal[c.id] || 0)); });
+  return s;
+}
+
+function totalIncome() {
+  return round(data.entries.filter(e => e.type === "income").reduce((s, e) => s + e.amount, 0));
+}
+function totalExpense() {
+  return round(data.entries.filter(e => e.type === "expense").reduce((s, e) => s + e.amount, 0));
+}
+
+function periodRange() {
+  if (reportPeriod === "day") return { start: reportDate, end: reportDate };
+  if (reportPeriod === "week") return { start: mondayOf(reportDate), end: sundayOf(reportDate) };
+  return { start: reportDate.slice(0, 7) + "-01", end: reportDate.slice(0, 7) + "-31" };
+}
+function inRange(dateStr, r) {
+  return dateStr >= r.start && dateStr <= r.end;
+}
+
+function expensesInRange() {
+  const r = periodRange();
+  return data.entries.filter(e => e.type === "expense" && inRange(e.date, r));
+}
+
+// ---------- 收入分配 ----------
+function allocate(amount, cats) {
+  const allocs = [];
+  const totalRatio = cats.reduce((s, c) => s + (Number(c.ratio) || 0), 0);
+  if (totalRatio <= 0 || cats.length === 0) return allocs;
+  let allocated = 0;
+  cats.forEach((c, i) => {
+    let amt;
+    if (i === cats.length - 1) {
+      amt = round(amount - allocated);
+    } else {
+      amt = round(amount * (Number(c.ratio) || 0) / totalRatio);
+    }
+    allocated = round(allocated + amt);
+    allocs.push({ cid: c.id, name: c.name, amount: amt });
+  });
+  return allocs;
+}
+
+// ---------- 渲染 ----------
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, ch => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+  ));
+}
+
+function render() {
+  renderTabbar();
+  const app = document.getElementById("app");
+  if (currentTab === "record") app.innerHTML = viewRecord();
+  else if (currentTab === "cat") app.innerHTML = viewCat();
+  else if (currentTab === "transfer") app.innerHTML = viewTransfer();
+  else if (currentTab === "report") app.innerHTML = viewReport();
+  else if (currentTab === "data") app.innerHTML = viewData();
+  renderOverview();
+  bindViews();
+}
+
+function renderTabbar() {
+  const el = document.getElementById("tabbar");
+  el.innerHTML = TABS.map(t =>
+    `<button data-tab="${t.id}" class="${t.id === currentTab ? "on" : ""}">
+      <span class="ic">${t.ic}</span><span>${t.name}</span>
+    </button>`).join("");
+}
+
+function renderOverview() {
+  const bal = calcBalances();
+  const cats = data.categories.map(c =>
+    `<div class="cat"><div class="n">${esc(c.name)}</div><div class="b">${fmt(bal[c.id] || 0)}</div></div>`
+  ).join("");
+  const app = document.getElementById("app");
+  const overview =
+    `<div class="overview">
+      <div class="row">
+        <div class="cell"><div class="label">总余额</div><div class="val">${fmt(totalBalance())}</div></div>
+        <div class="cell"><div class="label">本月花费</div><div class="val">${fmt(currentMonthExpense())}</div></div>
+        <div class="cell"><div class="label">总收入</div><div class="val">${fmt(totalIncome())}</div></div>
+      </div>
+      ${data.categories.length ? `<div class="cats">${cats}</div>` : `<div class="cats" style="grid-template-columns:1fr"><div class="cat"><div class="n">还没有板块，去「板块」页创建</div></div></div>`}
+    </div>`;
+  // 顶栏总览插到 app 最前
+  const holder = document.createElement("div");
+  holder.innerHTML = overview;
+  const old = document.querySelector(".overview");
+  if (old) old.remove();
+  app.insertBefore(holder.firstChild, app.firstChild);
+}
+
+function currentMonthExpense() {
+  const ym = today().slice(0, 7);
+  return round(data.entries.filter(e => e.type === "expense" && e.date.startsWith(ym))
+    .reduce((s, e) => s + e.amount, 0));
+}
+
+// ---------- 视图 ----------
+function viewRecord() {
+  const cats = data.categories;
+  const catOptions = cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  if (recordMode === "expense") {
+    return `
+      <div class="seg">
+        <button class="${recordMode === "expense" ? "on exp" : ""}" data-mode="expense">支出</button>
+        <button class="${recordMode === "income" ? "on inc" : ""}" data-mode="income">收入</button>
+      </div>
+      <div class="card">
+        <h2>记一笔支出</h2>
+        ${cats.length ? `
+        <div class="field"><label>板块</label><select id="f_cat">${catOptions}</select></div>
+        <div class="field"><label>金额</label><input type="number" id="f_amt" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00"></div>
+        <div class="field"><label>日期</label><input type="date" id="f_date" value="${today()}"></div>
+        <div class="field"><label>备注（可选）</label><input type="text" id="f_note" placeholder="如：午餐"></div>
+        <button class="btn" id="btn_expense">记下这笔</button>
+        ` : `<div class="empty">请先到「板块」页创建一个板块，再开始记账。</div>`}
+      </div>
+    `;
+  }
+  // 收入
+  return `
+    <div class="seg">
+      <button class="${recordMode === "expense" ? "on exp" : ""}" data-mode="expense">支出</button>
+      <button class="${recordMode === "income" ? "on inc" : ""}" data-mode="income">收入</button>
+    </div>
+    <div class="card">
+      <h2>记一笔收入（生活费到账）</h2>
+      <div class="field"><label>金额</label><input type="number" id="f_amt" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00"></div>
+      <div class="field"><label>日期</label><input type="date" id="f_date" value="${today()}"></div>
+      <div class="field"><label>备注（可选）</label><input type="text" id="f_note" placeholder="如：家里给的生活费"></div>
+      ${data.categories.length ? `<div class="field" id="ratio_box"></div>` : `<div class="hint warn">还没有板块，请先到「板块」页创建并设置分配比例。</div>`}
+      <button class="btn" id="btn_income" ${data.categories.length ? "" : "disabled"}>记下这笔</button>
+    </div>
+  `;
+}
+
+function renderRatioPreview() {
+  const box = document.getElementById("ratio_box");
+  if (!box) return;
+  const amt = parseFloat(document.getElementById("f_amt").value) || 0;
+  if (amt <= 0) { box.innerHTML = `<div class="hint">输入金额后，这里显示按比例分配到各板块的预览。</div>`; return; }
+  const allocs = allocate(amt, data.categories);
+  box.innerHTML = `<label>分配预览</label>
+    <div class="ratio-preview">${allocs.map(a => `${esc(a.name)}：<b>${fmt(a.amount)}</b>`).join("　")}</div>`;
+}
+
+function viewCat() {
+  const bal = calcBalances();
+  const totalRatio = data.categories.reduce((s, c) => s + (Number(c.ratio) || 0), 0);
+  const list = data.categories.map(c => `
+    <div class="cat-item">
+      <div class="info">
+        <div class="n">${esc(c.name)}</div>
+        <div class="m">分配比例 ${c.ratio}%</div>
+      </div>
+      <div class="bal">${fmt(bal[c.id] || 0)}</div>
+      <div class="ops">
+        <button data-edit="${c.id}">编辑</button>
+        <button data-del="${c.id}">删除</button>
+      </div>
+    </div>`).join("");
+  return `
+    <div class="card">
+      <h2>我的板块</h2>
+      ${data.categories.length ? list : `<div class="empty">还没有板块。在下面新建一个吧。</div>`}
+      <div class="hint ${totalRatio !== 100 ? "warn" : ""}">当前比例总和：${totalRatio}% ${totalRatio !== 100 ? "（建议调整为 100%）" : ""}</div>
+    </div>
+    <div class="card">
+      <h2>新建板块</h2>
+      <div class="field"><label>板块名称</label><input type="text" id="nc_name" placeholder="如：日常消费"></div>
+      <div class="field"><label>分配比例（%）</label><input type="number" id="nc_ratio" step="1" min="0" max="100" placeholder="如 50"></div>
+      <button class="btn" id="btn_addcat">创建板块</button>
+    </div>
+  `;
+}
+
+function viewTransfer() {
+  const cats = data.categories;
+  const opts = cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  const recs = data.entries.filter(e => e.type === "transfer").slice(-20).reverse().map(e => `
+    <div class="item">
+      <div class="l"><div class="t">${esc(e.fromName)} → ${esc(e.toName)}</div>
+      <div class="m">${e.date}${e.note ? " · " + esc(e.note) : ""}</div></div>
+      <div class="r neu">${fmt(e.amount)}</div>
+    </div>`).join("");
+  return `
+    <div class="card">
+      <h2>预算流转</h2>
+      <div class="hint">把某个板块的多余预算，转到另一个板块。</div>
+      ${cats.length >= 2 ? `
+      <div class="field"><label>从板块</label><select id="t_from">${opts}</select></div>
+      <div class="field"><label>转到板块</label><select id="t_to">${opts}</select></div>
+      <div class="field"><label>金额</label><input type="number" id="t_amt" step="0.01" min="0.01" placeholder="0.00"></div>
+      <div class="field"><label>日期</label><input type="date" id="t_date" value="${today()}"></div>
+      <div class="field"><label>备注（可选）</label><input type="text" id="t_note" placeholder="如：本月花多了，从存款拨一点"></div>
+      <button class="btn" id="btn_transfer">确认流转</button>
+      ` : `<div class="empty">需要至少两个板块才能流转。</div>`}
+    </div>
+    ${recs ? `<div class="card"><h2>最近流转</h2>${recs}</div>` : ""}
+  `;
+}
+
+function viewReport() {
+  const r = periodRange();
+  const exps = expensesInRange();
+  const total = round(exps.reduce((s, e) => s + e.amount, 0));
+  const byCat = {};
+  exps.forEach(e => { byCat[e.categoryId] = (byCat[e.categoryId] || 0) + e.amount; });
+
+  const rows = data.categories.map(c => {
+    const amt = round(byCat[c.id] || 0);
+    const pct = total > 0 ? Math.round(amt / total * 100) : 0;
+    return `<div class="bar-row">
+      <div class="top"><span>${esc(c.name)}</span><span class="amt">${fmt(amt)}（${pct}%）</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join("");
+
+  // 已删除板块的历史花费
+  const known = new Set(data.categories.map(c => c.id));
+  let orphan = 0;
+  exps.forEach(e => { if (!known.has(e.categoryId)) orphan = round(orphan + e.amount); });
+  const orphanRow = orphan > 0 ? `<div class="bar-row"><div class="top"><span>已删除板块</span><span class="amt">${fmt(orphan)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${total>0?Math.round(orphan/total*100):0}%"></div></div></div>` : "";
+
+  const recent = exps.slice(-10).reverse().map(e => `
+    <div class="item"><div class="l"><div class="t">${esc(e.categoryName || "?")}</div>
+    <div class="m">${e.date}${e.note ? " · " + esc(e.note) : ""}</div></div>
+    <div class="r neg">-${fmt(e.amount)}</div></div>`).join("");
+
+  const periodName = reportPeriod === "day" ? "今日" : reportPeriod === "week" ? "本周" : "本月";
+  return `
+    <div class="card">
+      <h2>${periodName}报表</h2>
+      <div class="seg">
+        <button class="${reportPeriod === "day" ? "on" : ""}" data-period="day">日</button>
+        <button class="${reportPeriod === "week" ? "on" : ""}" data-period="week">周</button>
+        <button class="${reportPeriod === "month" ? "on" : ""}" data-period="month">月</button>
+      </div>
+      <div class="field"><label>选择日期（周按本周、月按本月统计）</label><input type="date" id="rp_date" value="${reportDate}"></div>
+      <div class="field"><label>区间</label><div class="ratio-preview">${r.start} ～ ${r.end}</div></div>
+      <div class="overview" style="margin-bottom:0">
+        <div class="row"><div class="cell"><div class="label">${periodName}总花费</div><div class="val">${fmt(total)}</div></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>各板块花费</h2>
+      ${rows || `<div class="empty">暂无板块。</div>`}
+      ${orphanRow}
+      <button class="btn ghost" id="btn_copy_report" style="margin-top:10px">复制报告文本</button>
+      <div class="report-text" id="report_text" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h2>${periodName}明细（最近10笔）</h2>
+      ${recent || `<div class="empty">这段时间还没有支出记录。</div>`}
+    </div>
+  `;
+}
+
+function buildReportText() {
+  const r = periodRange();
+  const exps = expensesInRange();
+  const total = round(exps.reduce((s, e) => s + e.amount, 0));
+  const byCat = {};
+  exps.forEach(e => { byCat[e.categoryId] = (byCat[e.categoryId] || 0) + e.amount; });
+  const lines = [];
+  const periodName = reportPeriod === "day" ? "日" : reportPeriod === "week" ? "周" : "月";
+  lines.push(`【${periodName}报】${r.start} ～ ${r.end}`);
+  lines.push(`总花费：${fmt(total)}`);
+  data.categories.forEach(c => {
+    const amt = round(byCat[c.id] || 0);
+    lines.push(`- ${c.name}：${fmt(amt)}（${total > 0 ? Math.round(amt / total * 100) : 0}%）`);
+  });
+  const bal = calcBalances();
+  lines.push("");
+  lines.push("各板块当前余额：");
+  data.categories.forEach(c => { lines.push(`- ${c.name}：${fmt(bal[c.id] || 0)}`); });
+  lines.push(`总余额：${fmt(totalBalance())}`);
+  return lines.join("\n");
+}
+
+function viewData() {
+  const n = data.entries.length;
+  const cfg = cloudCfg;
+  const cloudHtml = `
+    <div class="card">
+      <h2>云端同步（手机↔电脑）</h2>
+      <div class="hint">配置后，每次记账会自动推送到云端；打开时会自动拉取并合并，实现多设备同步。数据量小，适合个人自用。</div>
+      ${cloudEnabled() ? `<div class="ratio-preview" style="margin:10px 0">已配置：${esc(cfg.url)} · 表 ${esc(cfg.table || "jizhang")}</div>` : `<div class="hint warn" style="margin:10px 0">尚未配置云端同步。</div>`}
+      <div class="field"><label>Supabase 项目 URL</label><input type="text" id="cl_url" placeholder="https://xxxx.supabase.co" value="${cloudEnabled() ? esc(cfg.url) : ""}"></div>
+      <div class="field"><label>anon public key</label><input type="text" id="cl_key" placeholder="eyJ..." value="${cloudEnabled() ? esc(cfg.key) : ""}"></div>
+      <div class="field"><label>表名（默认 jizhang）</label><input type="text" id="cl_table" placeholder="jizhang" value="${cloudEnabled() ? esc(cfg.table || "jizhang") : "jizhang"}"></div>
+      <div class="field" style="display:flex;gap:8px">
+        <button class="btn" id="btn_cloud_save">保存并同步</button>
+        <button class="btn ghost" id="btn_cloud_pull">从云端拉取</button>
+      </div>
+      <div class="hint" id="cloud_status"></div>
+    </div>
+  `;
+  return cloudHtml + `
+    <div class="card">
+      <h2>数据备份</h2>
+      <div class="hint">数据保存在本机浏览器（localStorage）。换浏览器或清理浏览器数据会丢失，请定期导出备份。共 ${n} 条记录。</div>
+      <div class="field" style="margin-top:12px"><button class="btn" id="btn_export">导出数据（JSON）</button></div>
+      <div class="field"><button class="btn ghost" id="btn_import">导入数据（JSON）</button>
+      <input type="file" id="file_import" accept=".json,application/json" style="display:none"></div>
+      <div class="field"><button class="btn danger" id="btn_clear">清空所有数据</button></div>
+    </div>
+  `;
+}
+
+// ---------- 事件绑定 ----------
+function bindViews() {
+  // tabbar
+  document.querySelectorAll("#tabbar button").forEach(b => {
+    b.onclick = () => { currentTab = b.dataset.tab; render(); };
+  });
+
+  // 记账 - 模式切换
+  document.querySelectorAll("[data-mode]").forEach(b => {
+    b.onclick = () => { recordMode = b.dataset.mode; render(); };
+  });
+
+  // 收入金额实时预览
+  const f_amt = document.getElementById("f_amt");
+  if (f_amt) f_amt.oninput = renderRatioPreview;
+  if (document.getElementById("ratio_box")) renderRatioPreview();
+
+  const btnExp = document.getElementById("btn_expense");
+  if (btnExp) btnExp.onclick = doExpense;
+  const btnInc = document.getElementById("btn_income");
+  if (btnInc) btnInc.onclick = doIncome;
+
+  // 板块
+  document.querySelectorAll("[data-edit]").forEach(b => {
+    b.onclick = () => openEditCat(b.dataset.edit);
+  });
+  document.querySelectorAll("[data-del]").forEach(b => {
+    b.onclick = () => deleteCat(b.dataset.del);
+  });
+  const btnAddCat = document.getElementById("btn_addcat");
+  if (btnAddCat) btnAddCat.onclick = addCat;
+
+  // 流转
+  const btnTr = document.getElementById("btn_transfer");
+  if (btnTr) btnTr.onclick = doTransfer;
+
+  // 报表
+  document.querySelectorAll("[data-period]").forEach(b => {
+    b.onclick = () => { reportPeriod = b.dataset.period; render(); };
+  });
+  const rpDate = document.getElementById("rp_date");
+  if (rpDate) rpDate.onchange = () => { reportDate = rpDate.value; render(); };
+  const btnCopy = document.getElementById("btn_copy_report");
+  if (btnCopy) btnCopy.onclick = copyReport;
+
+  // 数据
+  const btnExp2 = document.getElementById("btn_export");
+  if (btnExp2) btnExp2.onclick = exportData;
+  const btnImp = document.getElementById("btn_import");
+  const fileImp = document.getElementById("file_import");
+  if (btnImp && fileImp) {
+    btnImp.onclick = () => fileImp.click();
+    fileImp.onchange = importData;
+  }
+  const btnClear = document.getElementById("btn_clear");
+  if (btnClear) btnClear.onclick = clearAll;
+
+  // 云端同步
+  const btnClSave = document.getElementById("btn_cloud_save");
+  if (btnClSave) btnClSave.onclick = saveCloud;
+  const btnClPull = document.getElementById("btn_cloud_pull");
+  if (btnClPull) btnClPull.onclick = pullCloud;
+}
+
+// ---------- 动作 ----------
+function doExpense() {
+  const catId = document.getElementById("f_cat").value;
+  const amt = parseFloat(document.getElementById("f_amt").value);
+  const date = document.getElementById("f_date").value || today();
+  const note = document.getElementById("f_note").value.trim();
+  const c = catById(catId);
+  if (!c) { alert("请选择板块"); return; }
+  if (!amt || amt <= 0) { alert("请输入正确的金额"); return; }
+  data.entries.push({ id: uid(), type: "expense", amount: round(amt), categoryId: catId, categoryName: c.name, note, date, ts: Date.now() });
+  saveData();
+  document.getElementById("f_amt").value = "";
+  document.getElementById("f_note").value = "";
+  render();
+}
+
+function doIncome() {
+  const amt = parseFloat(document.getElementById("f_amt").value);
+  const date = document.getElementById("f_date").value || today();
+  const note = document.getElementById("f_note").value.trim();
+  if (!amt || amt <= 0) { alert("请输入正确的金额"); return; }
+  if (!data.categories.length) { alert("请先创建板块"); return; }
+  const allocs = allocate(amt, data.categories);
+  data.entries.push({ id: uid(), type: "income", amount: round(amt), note, date, allocations: allocs, ts: Date.now() });
+  saveData();
+  document.getElementById("f_amt").value = "";
+  document.getElementById("f_note").value = "";
+  render();
+}
+
+function addCat() {
+  const name = document.getElementById("nc_name").value.trim();
+  const ratio = Number(document.getElementById("nc_ratio").value);
+  if (!name) { alert("请输入板块名称"); return; }
+  if (isNaN(ratio) || ratio < 0 || ratio > 100) { alert("请输入 0-100 的比例"); return; }
+  if (data.categories.some(c => c.name === name)) { alert("已存在同名板块"); return; }
+  data.categories.push({ id: uid(), name, ratio });
+  saveData();
+  render();
+}
+
+function openEditCat(id) {
+  const c = catById(id);
+  if (!c) return;
+  showModal(`
+    <h2 style="margin-top:0">编辑板块</h2>
+    <div class="field"><label>板块名称</label><input type="text" id="ec_name" value="${esc(c.name)}"></div>
+    <div class="field"><label>分配比例（%）</label><input type="number" id="ec_ratio" step="1" min="0" max="100" value="${c.ratio}"></div>
+    <div class="field" style="display:flex;gap:8px">
+      <button class="btn ghost" id="ec_cancel">取消</button>
+      <button class="btn" id="ec_save">保存</button>
+    </div>
+  `);
+  document.getElementById("ec_cancel").onclick = closeModal;
+  document.getElementById("ec_save").onclick = () => {
+    const name = document.getElementById("ec_name").value.trim();
+    const ratio = Number(document.getElementById("ec_ratio").value);
+    if (!name) { alert("名称不能为空"); return; }
+    if (isNaN(ratio) || ratio < 0 || ratio > 100) { alert("比例需在 0-100"); return; }
+    c.name = name; c.ratio = ratio;
+    saveData(); closeModal(); render();
+  };
+}
+
+function deleteCat(id) {
+  const c = catById(id);
+  if (!c) return;
+  const bal = calcBalances()[id] || 0;
+  const msg = bal !== 0
+    ? `板块「${c.name}」当前余额为 ${fmt(bal)}。删除后此余额将不再显示在总览中（历史记录仍保留）。建议先通过「流转」把余额转走。\n\n确定删除吗？`
+    : `确定删除板块「${c.name}」吗？历史记录会保留。`;
+  if (confirm(msg)) {
+    data.categories = data.categories.filter(x => x.id !== id);
+    saveData();
+    render();
+  }
+}
+
+function doTransfer() {
+  const fromId = document.getElementById("t_from").value;
+  const toId = document.getElementById("t_to").value;
+  const amt = parseFloat(document.getElementById("t_amt").value);
+  const date = document.getElementById("t_date").value || today();
+  const note = document.getElementById("t_note").value.trim();
+  if (fromId === toId) { alert("两个板块不能相同"); return; }
+  if (!amt || amt <= 0) { alert("请输入正确的金额"); return; }
+  const from = catById(fromId), to = catById(toId);
+  data.entries.push({ id: uid(), type: "transfer", amount: round(amt), fromId, fromName: from.name, toId, toName: to.name, note, date, ts: Date.now() });
+  saveData();
+  document.getElementById("t_amt").value = "";
+  document.getElementById("t_note").value = "";
+  render();
+}
+
+function copyReport() {
+  const text = buildReportText();
+  const box = document.getElementById("report_text");
+  box.style.display = "block";
+  box.textContent = text;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => alert("已复制到剪贴板"));
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+    alert("已复制到剪贴板");
+  }
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "记账备份_" + today() + ".json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const d = JSON.parse(reader.result);
+      if (!d || !Array.isArray(d.categories) || !Array.isArray(d.entries)) throw new Error("格式不对");
+      if (confirm(`将导入 ${d.categories.length} 个板块、${d.entries.length} 条记录，覆盖当前数据。确定吗？`)) {
+        data = d; saveData(); render();
+        alert("导入成功");
+      }
+    } catch (e) {
+      alert("导入失败：文件格式不正确");
+    }
+    ev.target.value = "";
+  };
+  reader.readAsText(f);
+}
+
+function clearAll() {
+  if (confirm("确定清空所有板块和记录吗？此操作不可恢复。建议先导出备份。")) {
+    data = emptyData(); saveData(); render();
+  }
+}
+
+// ---------- modal ----------
+function showModal(html) {
+  const mask = document.getElementById("mask");
+  mask.innerHTML = `<div class="modal">${html}</div>`;
+  mask.classList.add("show");
+}
+function closeModal() {
+  const mask = document.getElementById("mask");
+  mask.classList.remove("show");
+  mask.innerHTML = "";
+}
+
+// ---------- 启动 ----------
+render();
+initCloud();
+</script>
+</body>
+</html>
